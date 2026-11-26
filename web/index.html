@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>黑白棋对弈 · 6×6 图形棋盘</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <main class="app">
+    <header class="top-bar">
+      <div>
+        <span class="badge" id="stageBadge">阶段 2 · 棋盘绘制</span>
+        <h1>黑白棋对弈</h1>
+      </div>
+      <div class="scoreboard">
+        <div class="score-card player-card">
+          <span class="mini-disc black"></span>
+          <div class="score-meta">
+            <span class="score-label">玩家（黑棋）</span>
+            <strong class="score-value" id="playerScore">2</strong>
+          </div>
+        </div>
+        <div class="score-card computer-card">
+          <span class="mini-disc white"></span>
+          <div class="score-meta">
+            <span class="score-label">计算机（白棋）</span>
+            <strong class="score-value" id="computerScore">2</strong>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <section class="board-stage">
+      <div class="wood-frame">
+        <!-- 顶部列首：数字 1 ~ 6 -->
+        <div class="col-headers" id="colHeaders" aria-label="列标号 1 到 6"></div>
+
+        <div class="board-body">
+          <!-- 左侧行首：字母 A ~ F -->
+          <div class="row-headers" id="rowHeaders" aria-label="行标号 A 到 F"></div>
+
+          <!-- 6x6 绿色棋盘网格 -->
+          <div class="board-grid" id="boardGrid" role="grid" aria-label="6乘6黑白棋棋盘"></div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="status-bar">
+      <span class="status-dot"></span>
+      <p id="statusMessage">正在连接 C++ 黑白棋后端并加载 6×6 棋盘...</p>
+    </footer>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>
