@@ -1,0 +1,35 @@
+# 编译产物
+*.exe
+*.o
+*.obj
+*.out
+*.pdb
+build/
+
+# 图片、音频、视频不进 Git
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.bmp
+*.webp
+*.svg
+*.ico
+*.mp3
+*.wav
+*.flac
+*.ogg
+*.aac
+*.m4a
+*.mp4
+*.mov
+*.avi
+*.mkv
+*.webm
+
+# 编辑器与系统临时文件
+.vscode/
+.vs/
+*.swp
+Thumbs.db
+.DS_Store
