@@ -10,21 +10,21 @@
   <main class="app">
     <header class="top-bar">
       <div>
-        <span class="badge" id="stageBadge">阶段 3 · 有效走法检测</span>
+        <span class="badge" id="stageBadge">阶段 4 · 玩家落子与翻转</span>
         <h1>黑白棋对弈</h1>
       </div>
       <div class="scoreboard">
-        <div class="score-card player-card">
+        <div class="score-card player-card active-turn" id="playerCard">
           <span class="mini-disc black"></span>
           <div class="score-meta">
-            <span class="score-label">玩家（黑棋）</span>
+            <span class="score-label">黑棋（玩家）</span>
             <strong class="score-value" id="playerScore">2</strong>
           </div>
         </div>
-        <div class="score-card computer-card">
+        <div class="score-card computer-card" id="computerCard">
           <span class="mini-disc white"></span>
           <div class="score-meta">
-            <span class="score-label">计算机（白棋）</span>
+            <span class="score-label">白棋（测试方）</span>
             <strong class="score-value" id="computerScore">2</strong>
           </div>
         </div>
@@ -49,52 +49,47 @@
 
       <aside class="inspector-panel">
         <div class="panel-card">
-          <h2>有效走法高亮切换</h2>
-          <p class="panel-desc">切换查看谁的合法落子点（棋盘上发光的圆点就是所有有效走法）：</p>
-          <div class="side-toggle">
-            <button type="button" class="toggle-btn active" id="btnShowPlayer">
-              <span class="mini-disc black tiny"></span> 玩家(黑棋)
-            </button>
-            <button type="button" class="toggle-btn" id="btnShowComputer">
-              <span class="mini-disc white tiny"></span> 计算机(白棋)
-            </button>
+          <div class="card-header-row">
+            <h2>落子控制</h2>
+            <button type="button" class="secondary-btn" id="btnReset">重新开始</button>
+          </div>
+          <p class="panel-desc">
+            当前回合：<strong id="turnText">黑棋（玩家）</strong>。直接<strong>点击棋盘上的发光圆圈</strong>，或在下面输入坐标落子：
+          </p>
+
+          <form class="check-form" id="moveForm">
+            <input
+              type="text"
+              id="coordInput"
+              placeholder="输入坐标落子，如 C2"
+              maxlength="6"
+              autocomplete="off"
+            />
+            <button type="submit" class="primary-btn">落子</button>
+          </form>
+
+          <div class="check-result neutral" id="moveFeedback">
+            点击任意发光合法位置即可落子并翻转被夹住的对手棋子！
           </div>
 
-          <div class="moves-summary">
-            <div class="moves-row">
-              <span class="moves-title">玩家(X) 有效走法（<strong id="playerValidCount">0</strong> 个）：</span>
-              <div class="coord-chips" id="playerValidList"></div>
-            </div>
-            <div class="moves-row">
-              <span class="moves-title">计算机(O) 有效走法（<strong id="computerValidCount">0</strong> 个）：</span>
-              <div class="coord-chips" id="computerValidList"></div>
-            </div>
+          <div class="moves-row">
+            <span class="moves-title">当前可选有效走法（<strong id="currentValidCount">0</strong> 个）：</span>
+            <div class="coord-chips" id="currentValidList"></div>
           </div>
         </div>
 
         <div class="panel-card">
-          <h2>坐标输入有效性检测</h2>
-          <p class="panel-desc">可以直接<strong>点击棋盘任意格子</strong>，或输入坐标（如 <code>C2</code>、<code>A1</code>、<code>Z9</code>）测试 C++ 检测结果：</p>
-          <form class="check-form" id="checkForm">
-            <input
-              type="text"
-              id="coordInput"
-              placeholder="输入坐标，如 C2"
-              maxlength="6"
-              autocomplete="off"
-            />
-            <button type="submit" class="primary-btn">检测走法</button>
-          </form>
-          <div class="check-result neutral" id="checkResult">
-            点击任意棋格或输入坐标，即可查看是否有效。
-          </div>
+          <h2>落子与翻转记录</h2>
+          <ul class="history-list" id="historyList">
+            <li class="history-empty">尚未落子，先点一个金色光圈试试吧！</li>
+          </ul>
         </div>
       </aside>
     </section>
 
     <footer class="status-bar">
       <span class="status-dot"></span>
-      <p id="statusMessage">正在连接 C++ 黑白棋后端并加载 6×6 棋盘...</p>
+      <p id="statusMessage">正在连接 C++ 黑白棋后端...</p>
     </footer>
   </main>
 

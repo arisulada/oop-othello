@@ -4,7 +4,8 @@
 
 using namespace std;
 
-OthelloGame::OthelloGame() {
+OthelloGame::OthelloGame()
+    : lastMoveRow(-1), lastMoveCol(-1) {
     resetBoard();
 }
 
@@ -23,6 +24,10 @@ void OthelloGame::resetBoard() {
     board[mid - 1][mid]     = PLAYER;
     board[mid][mid - 1]     = PLAYER;
     board[mid][mid]         = COMPUTER;
+
+    lastMoveRow = -1;
+    lastMoveCol = -1;
+    lastFlipped.clear();
 }
 
 bool OthelloGame::inBounds(int row, int col) const {
@@ -57,6 +62,17 @@ int OthelloGame::countPieces(char player) const {
         }
     }
     return count;
+}
+
+bool OthelloGame::isBoardFull() const {
+    for (int r = 0; r < BOARD_SIZE; ++r) {
+        for (int c = 0; c < BOARD_SIZE; ++c) {
+            if (board[r][c] == EMPTY) {
+                return false;
+            }
+        }
+    }
+    return true;
 }
 
 bool OthelloGame::canFlipInDirection(int row, int col, int dr, int dc, char player) const {
@@ -146,7 +162,7 @@ bool OthelloGame::checkCoordinateInput(const string& rawInput, char player,
     outCol = col;
 
     string coord = toCoordString(row, col);
-    string sideName = (player == PLAYER) ? "玩家(黑棋)" : "计算机(白棋)";
+    string sideName = (player == PLAYER) ? "黑棋(玩家)" : "白棋";
 
     if (board[row][col] != EMPTY) {
         outReason = "无效走法：" + coord + " 位置已经有棋子了。";
@@ -160,6 +176,41 @@ bool OthelloGame::checkCoordinateInput(const string& rawInput, char player,
 
     outReason = "有效走法！" + sideName + "在 " + coord + " 落子可以夹住并翻转对手棋子。";
     return true;
+}
+
+int OthelloGame::makeMove(int row, int col, char player, vector<CellPos>& flippedOut) {
+    flippedOut.clear();
+    if (!isValidMove(row, col, player)) {
+        return 0;
+    }
+
+    // 1. 放上新棋子
+    board[row][col] = player;
+    char opponent = getOpponent(player);
+
+    // 2. 遍历 8 个方向，把每个能夹住对手棋子的方向逐格翻成己方颜色
+    for (int d = 0; d < 8; ++d) {
+        if (!canFlipInDirection(row, col, DR[d], DC[d], player)) {
+            continue;
+        }
+
+        int nr = row + DR[d];
+        int nc = col + DC[d];
+        while (inBounds(nr, nc) && board[nr][nc] == opponent) {
+            board[nr][nc] = player;
+            CellPos pos = {nr, nc};
+            flippedOut.push_back(pos);
+            nr += DR[d];
+            nc += DC[d];
+        }
+    }
+
+    // 3. 记录本次落子与翻转列表，供前端播放动画与高亮提示
+    lastMoveRow = row;
+    lastMoveCol = col;
+    lastFlipped = flippedOut;
+
+    return static_cast<int>(flippedOut.size());
 }
 
 static void appendValidMovesJson(ostringstream& oss, const bool validMatrix[BOARD_SIZE][BOARD_SIZE]) {
@@ -179,7 +230,18 @@ static void appendValidMovesJson(ostringstream& oss, const bool validMatrix[BOAR
     oss << "]";
 }
 
-string OthelloGame::toJson() const {
+static string escapeJsonString(const string& s) {
+    string out;
+    for (size_t i = 0; i < s.size(); ++i) {
+        if (s[i] == '\\' || s[i] == '"') {
+            out.push_back('\\');
+        }
+        out.push_back(s[i]);
+    }
+    return out;
+}
+
+string OthelloGame::toJson(char currentTurn, bool gameOver, const string& statusMessage) const {
     bool playerValid[BOARD_SIZE][BOARD_SIZE];
     bool computerValid[BOARD_SIZE][BOARD_SIZE];
     int playerMoveCount = findValidMoves(PLAYER, playerValid);
@@ -187,8 +249,10 @@ string OthelloGame::toJson() const {
 
     ostringstream oss;
     oss << "{";
-    oss << "\"stage\":3,";
+    oss << "\"stage\":4,";
     oss << "\"boardSize\":" << BOARD_SIZE << ",";
+    oss << "\"currentTurn\":\"" << currentTurn << "\",";
+    oss << "\"gameOver\":" << (gameOver ? "true" : "false") << ",";
 
     // 行首字母 A ~ F
     oss << "\"rowLabels\":[";
@@ -219,7 +283,7 @@ string OthelloGame::toJson() const {
     }
     oss << "],";
 
-    // 阶段 3：玩家与计算机各自的所有有效走法列表与数量
+    // 有效走法列表
     oss << "\"playerValidCount\":" << playerMoveCount << ",";
     oss << "\"playerValidMoves\":";
     appendValidMovesJson(oss, playerValid);
@@ -230,10 +294,28 @@ string OthelloGame::toJson() const {
     appendValidMovesJson(oss, computerValid);
     oss << ",";
 
-    // 当前双方棋子数
+    // 最近落子与翻转格子（用于高亮与翻转动画）
+    if (lastMoveRow >= 0 && lastMoveCol >= 0) {
+        oss << "\"lastMove\":{\"row\":" << lastMoveRow
+            << ",\"col\":" << lastMoveCol
+            << ",\"coord\":\"" << toCoordString(lastMoveRow, lastMoveCol) << "\"},";
+    } else {
+        oss << "\"lastMove\":null,";
+    }
+
+    oss << "\"lastFlipped\":[";
+    for (size_t i = 0; i < lastFlipped.size(); ++i) {
+        if (i > 0) oss << ",";
+        oss << "{\"row\":" << lastFlipped[i].row
+            << ",\"col\":" << lastFlipped[i].col
+            << ",\"coord\":\"" << toCoordString(lastFlipped[i].row, lastFlipped[i].col) << "\"}";
+    }
+    oss << "],";
+
+    // 当前双方棋子数与提示信息
     oss << "\"playerCount\":" << countPieces(PLAYER) << ",";
     oss << "\"computerCount\":" << countPieces(COMPUTER) << ",";
-    oss << "\"message\":\"阶段 3：已计算出玩家与计算机全部有效走法，可点击棋格或输入坐标检测是否有效\"";
+    oss << "\"message\":\"" << escapeJsonString(statusMessage) << "\"";
     oss << "}";
     return oss.str();
 }

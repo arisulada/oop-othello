@@ -4,6 +4,7 @@
 #include <iostream>
 #include <sstream>
 #include <string>
+#include <vector>
 
 using namespace std;
 
@@ -25,7 +26,7 @@ static string urlDecode(const string& input) {
     return out;
 }
 
-// 从类似 "/api/check?coord=C2&side=X" 的路径中提取指定参数值
+// 从类似 "/api/move?coord=C2" 的路径中提取指定参数值
 static string getQueryParam(const string& fullPath, const string& key) {
     size_t qPos = fullPath.find('?');
     if (qPos == string::npos) {
@@ -49,7 +50,7 @@ static string getQueryParam(const string& fullPath, const string& key) {
     return "";
 }
 
-// 简单转义 JSON 字符串中的引号与反斜杠
+// 转义 JSON 字符串中的引号与反斜杠
 static string escapeJson(const string& s) {
     string out;
     for (size_t i = 0; i < s.size(); ++i) {
@@ -59,6 +60,15 @@ static string escapeJson(const string& s) {
         out.push_back(s[i]);
     }
     return out;
+}
+
+static string formatFlippedCoords(const vector<CellPos>& flipped) {
+    string text;
+    for (size_t i = 0; i < flipped.size(); ++i) {
+        if (i > 0) text += "、";
+        text += OthelloGame::toCoordString(flipped[i].row, flipped[i].col);
+    }
+    return text;
 }
 
 int main() {
@@ -74,10 +84,13 @@ int main() {
     cout << "黑白棋图形界面服务已启动！" << endl;
     cout << "请在浏览器打开: http://localhost:" << PORT << endl;
 
-    // 主循环：接收前端请求，调用 C++ OthelloGame 核心逻辑并返回结果
+    char currentTurn = PLAYER;
+    bool gameOver = false;
+    string statusMessage = "阶段 4：请点击发光格子或输入坐标落子（黑棋先手），验证 8 方向夹吃翻转！";
+
+    // 主循环：接收前端操作，执行落子与翻转，并同步最新状态
     HttpRequest req;
     while (server.acceptRequest(req)) {
-        // 拆出不含查询串的基础路径
         size_t qPos = req.path.find('?');
         string route = (qPos == string::npos) ? req.path : req.path.substr(0, qPos);
 
@@ -88,27 +101,81 @@ int main() {
         } else if (route == "/app.js") {
             server.sendStaticFile(req.clientSocket, "web/app.js");
         } else if (route == "/api/state") {
-            server.sendJson(req.clientSocket, game.toJson());
-        } else if (route == "/api/check") {
-            // 阶段 3 接口：检测玩家或计算机的某个坐标输入是否有效
-            string coordInput = getQueryParam(req.path, "coord");
-            string sideParam = getQueryParam(req.path, "side");
-            char side = (sideParam == "O" || sideParam == "o") ? COMPUTER : PLAYER;
+            server.sendJson(req.clientSocket, game.toJson(currentTurn, gameOver, statusMessage));
+        } else if (route == "/api/reset") {
+            game.resetBoard();
+            currentTurn = PLAYER;
+            gameOver = false;
+            statusMessage = "棋盘已重置！请黑棋（玩家）点击发光位置或输入坐标落子。";
+            server.sendJson(req.clientSocket, game.toJson(currentTurn, gameOver, statusMessage));
+        } else if (route == "/api/move") {
+            // 阶段 4 接口：校验玩家输入 -> 落子 -> 沿 8 个方向翻转被夹住的对手棋子
+            if (gameOver) {
+                ostringstream oss;
+                oss << "{\"ok\":false,\"reason\":\"本局已结束，请点击“重新开始”再来一局。\",\"state\":"
+                    << game.toJson(currentTurn, gameOver, statusMessage) << "}";
+                server.sendJson(req.clientSocket, oss.str());
+                continue;
+            }
 
+            string coordInput = getQueryParam(req.path, "coord");
             int row = -1;
             int col = -1;
             string reason;
-            bool ok = game.checkCoordinateInput(coordInput, side, row, col, reason);
+
+            if (!game.checkCoordinateInput(coordInput, currentTurn, row, col, reason)) {
+                ostringstream oss;
+                oss << "{\"ok\":false,\"row\":" << row << ",\"col\":" << col
+                    << ",\"reason\":\"" << escapeJson(reason) << "\",\"state\":"
+                    << game.toJson(currentTurn, gameOver, statusMessage) << "}";
+                server.sendJson(req.clientSocket, oss.str());
+                continue;
+            }
+
+            vector<CellPos> flipped;
+            int flippedCount = game.makeMove(row, col, currentTurn, flipped);
+            string sideName = (currentTurn == PLAYER) ? "黑棋(玩家)" : "白棋";
+            string coord = OthelloGame::toCoordString(row, col);
+
+            ostringstream msg;
+            msg << sideName << "落在 " << coord << "，翻转了 " << flippedCount
+                << " 枚棋子（" << formatFlippedCoords(flipped) << "）。";
+
+            // 决定下一步轮到谁（若下一手无有效走法则跳过，双方都无走法或满盘则结束）
+            bool nextValid[BOARD_SIZE][BOARD_SIZE];
+            bool curValid[BOARD_SIZE][BOARD_SIZE];
+            char nextTurn = OthelloGame::getOpponent(currentTurn);
+            int nextCount = game.findValidMoves(nextTurn, nextValid);
+            int curCount = game.findValidMoves(currentTurn, curValid);
+
+            if (game.isBoardFull() || (nextCount == 0 && curCount == 0)) {
+                gameOver = true;
+                int blackCnt = game.countPieces(PLAYER);
+                int whiteCnt = game.countPieces(COMPUTER);
+                if (blackCnt > whiteCnt) {
+                    msg << " 对局结束！黑棋 " << blackCnt << ":" << whiteCnt << " 获胜！";
+                } else if (whiteCnt > blackCnt) {
+                    msg << " 对局结束！白棋 " << whiteCnt << ":" << blackCnt << " 获胜！";
+                } else {
+                    msg << " 对局结束！双方 " << blackCnt << ":" << whiteCnt << " 平局！";
+                }
+            } else if (nextCount > 0) {
+                currentTurn = nextTurn;
+                msg << " 轮到" << ((currentTurn == PLAYER) ? "黑棋(玩家)" : "白棋(可手动体验落子，阶段5将接入电脑AI)") << "。";
+            } else {
+                string skippedName = (nextTurn == PLAYER) ? "黑棋" : "白棋";
+                msg << " " << skippedName << "无有效走法，跳过回合！继续由" << sideName << "落子。";
+            }
+
+            statusMessage = msg.str();
 
             ostringstream oss;
-            oss << "{"
-                << "\"valid\":" << (ok ? "true" : "false") << ","
-                << "\"side\":\"" << side << "\","
-                << "\"row\":" << row << ","
-                << "\"col\":" << col << ","
-                << "\"input\":\"" << escapeJson(coordInput) << "\","
-                << "\"reason\":\"" << escapeJson(reason) << "\""
-                << "}";
+            oss << "{\"ok\":true,\"playedSide\":\"" << ((sideName == "黑棋(玩家)") ? "X" : "O") << "\","
+                << "\"coord\":\"" << coord << "\","
+                << "\"flippedCount\":" << flippedCount << ","
+                << "\"flippedText\":\"" << escapeJson(formatFlippedCoords(flipped)) << "\","
+                << "\"reason\":\"" << escapeJson(statusMessage) << "\","
+                << "\"state\":" << game.toJson(currentTurn, gameOver, statusMessage) << "}";
             server.sendJson(req.clientSocket, oss.str());
         } else {
             server.sendNotFound(req.clientSocket);

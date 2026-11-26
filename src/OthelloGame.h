@@ -2,6 +2,7 @@
 #define OTHELLO_GAME_H
 
 #include <string>
+#include <vector>
 
 // 棋盘边长（题目要求 6x6 偶数边正方形棋盘）
 const int BOARD_SIZE = 6;
@@ -15,9 +16,20 @@ const char COMPUTER = 'O';  // 计算机（白棋）
 const int DR[8] = {-1, -1, -1,  0, 0,  1, 1, 1};
 const int DC[8] = {-1,  0,  1, -1, 1, -1, 0, 1};
 
+// 棋盘坐标结构体
+struct CellPos {
+    int row;
+    int col;
+};
+
 class OthelloGame {
 private:
     char board[BOARD_SIZE][BOARD_SIZE]; // 6x6 棋盘数据
+
+    // 记录最近一次落子与翻转信息，供前端做高亮与 3D 翻转动画
+    int lastMoveRow;
+    int lastMoveCol;
+    std::vector<CellPos> lastFlipped;
 
     // 判断坐标 (row, col) 是否在 6x6 棋盘范围内
     bool inBounds(int row, int col) const;
@@ -44,6 +56,9 @@ public:
     // 统计指定一方当前在棋盘上的棋子数量
     int countPieces(char player) const;
 
+    // 判断棋盘 36 个格子是否已经全部放满
+    bool isBoardFull() const;
+
     // 阶段 3：判断指定位置 (row, col) 对 player 而言是否为有效走法
     bool isValidMove(int row, int col, char player) const;
 
@@ -54,8 +69,11 @@ public:
     bool checkCoordinateInput(const std::string& rawInput, char player,
                               int& outRow, int& outCol, std::string& outReason) const;
 
-    // 将 6x6 棋盘、行列标号、比分及双方所有有效走法打包成 JSON，供图形前端绘制
-    std::string toJson() const;
+    // 阶段 4：在 (row, col) 落子并沿 8 个方向翻转被夹住的对手棋子，返回翻转棋子数
+    int makeMove(int row, int col, char player, std::vector<CellPos>& flippedOut);
+
+    // 将棋盘、行列标号、比分、有效走法、当前回合及最近翻转信息打包成 JSON
+    std::string toJson(char currentTurn, bool gameOver, const std::string& statusMessage) const;
 };
 
 #endif // OTHELLO_GAME_H
