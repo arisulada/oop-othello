@@ -9,9 +9,9 @@
   --felt-dark: #16643d;
   --felt-line: rgba(11, 52, 31, 0.72);
   --label-gold: #f5dfb4;
-  --card-bg: rgba(255, 255, 255, 0.86);
+  --card-bg: rgba(255, 255, 255, 0.88);
   --shadow-lg: 0 24px 48px rgba(31, 36, 33, 0.18);
-  --cell-size: 72px;
+  --cell-size: 68px;
 }
 
 * {
@@ -33,7 +33,7 @@ body {
 
 .app {
   width: 100%;
-  max-width: 640px;
+  max-width: 960px;
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -103,6 +103,12 @@ h1 {
   height: 24px;
   border-radius: 50%;
   flex-shrink: 0;
+  display: inline-block;
+}
+
+.mini-disc.tiny {
+  width: 15px;
+  height: 15px;
 }
 
 .mini-disc.black {
@@ -112,8 +118,16 @@ h1 {
 
 .mini-disc.white {
   background: radial-gradient(circle at 32% 28%, #ffffff, #e9ece8 72%, #c9cfc7);
-  border: 1px solid rgba(0, 0, 0, 0.12);
+  border: 1px solid rgba(0, 0, 0, 0.14);
   box-shadow: 0 3px 6px rgba(0, 0, 0, 0.18);
+}
+
+.workspace {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 24px;
+  flex-wrap: wrap;
 }
 
 .board-stage {
@@ -185,6 +199,12 @@ h1 {
   display: flex;
   align-items: center;
   justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.cell:hover {
+  background-color: rgba(255, 255, 255, 0.08);
 }
 
 .cell:nth-child(6n) {
@@ -211,6 +231,228 @@ h1 {
 .disc.white {
   background: radial-gradient(circle at 32% 28%, #ffffff, #f2f4f0 56%, #cdd3cb 96%);
   box-shadow: 0 6px 12px rgba(0, 0, 0, 0.32), inset 0 -2px 5px rgba(0, 0, 0, 0.14);
+}
+
+/* 阶段 3：有效走法提示标记 */
+.valid-hint {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  pointer-events: none;
+  animation: pulseHint 1.8s ease-in-out infinite;
+}
+
+.valid-hint.for-player {
+  background: rgba(250, 214, 118, 0.38);
+  border: 2.5px solid #ffd86b;
+  box-shadow: 0 0 12px rgba(255, 216, 107, 0.65);
+}
+
+.valid-hint.for-computer {
+  background: rgba(164, 222, 255, 0.36);
+  border: 2.5px solid #9be0ff;
+  box-shadow: 0 0 12px rgba(155, 224, 255, 0.65);
+}
+
+@keyframes pulseHint {
+  0%, 100% {
+    transform: scale(0.92);
+    opacity: 0.85;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+}
+
+.cell.checked-valid {
+  box-shadow: inset 0 0 0 3px #ffd86b;
+  background-color: rgba(255, 216, 107, 0.16);
+}
+
+.cell.checked-invalid {
+  box-shadow: inset 0 0 0 3px #ff6b6b;
+  background-color: rgba(255, 107, 107, 0.18);
+}
+
+/* 右侧有效走法检测面板 */
+.inspector-panel {
+  flex: 1;
+  min-width: 290px;
+  max-width: 390px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.panel-card {
+  background: var(--card-bg);
+  border: 1px solid rgba(31, 36, 33, 0.08);
+  border-radius: 16px;
+  padding: 16px 18px;
+  box-shadow: 0 10px 24px rgba(31, 36, 33, 0.07);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.panel-card h2 {
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.panel-desc {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.panel-desc code {
+  background: rgba(31, 36, 33, 0.08);
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-family: Consolas, monospace;
+  color: var(--ink);
+}
+
+.side-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(31, 36, 33, 0.14);
+  background: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.toggle-btn.active {
+  border-color: #1e7a4c;
+  background: rgba(30, 122, 76, 0.12);
+  color: #125634;
+}
+
+.moves-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.moves-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.moves-title {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.coord-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 9px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+.chip:hover {
+  transform: translateY(-1px);
+}
+
+.chip.player {
+  background: #232825;
+  color: #ffd86b;
+}
+
+.chip.computer {
+  background: #e9f5fc;
+  color: #145374;
+  border-color: #b7dff5;
+}
+
+.check-form {
+  display: flex;
+  gap: 8px;
+}
+
+.check-form input {
+  flex: 1;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(31, 36, 33, 0.16);
+  font-size: 14px;
+  font-weight: 600;
+  outline: none;
+  background: #fff;
+}
+
+.check-form input:focus {
+  border-color: #1e7a4c;
+  box-shadow: 0 0 0 3px rgba(30, 122, 76, 0.14);
+}
+
+.primary-btn {
+  padding: 10px 16px;
+  border-radius: 10px;
+  border: none;
+  background: #1e7a4c;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.primary-btn:hover {
+  background: #16643d;
+}
+
+.check-result {
+  font-size: 13px;
+  line-height: 1.5;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+}
+
+.check-result.neutral {
+  background: rgba(31, 36, 33, 0.05);
+  color: var(--muted);
+}
+
+.check-result.valid {
+  background: rgba(30, 122, 76, 0.12);
+  border-color: rgba(30, 122, 76, 0.35);
+  color: #125634;
+  font-weight: 600;
+}
+
+.check-result.invalid {
+  background: rgba(214, 59, 59, 0.1);
+  border-color: rgba(214, 59, 59, 0.35);
+  color: #a32020;
+  font-weight: 600;
 }
 
 .status-bar {
