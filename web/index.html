@@ -1,259 +1,364 @@
 <!--
   文件名：web/index.html
-  作用：黑白棋（6×6）单文件图形前端（包含页面结构、样式与交互脚本）
-  设计原则：前端只负责“绘制图形界面”与“把点击事件发给 C++ 后端”，
-            所有棋盘规则、合法性校验、翻转与 AI 评分全部由 C++ 完成。
+  作用：黑白棋（6×6）单文件图形前端（页面结构 + 样式 + 交互脚本）
+  设计原则：前端只负责“画界面”和“把点击发给 C++ 后端”，
+            棋盘规则、合法性校验、翻转与 AI 评分全部由 C++ 完成。
+  视觉风格：明亮极简（浅灰留白 + 白色卡片 + 柔和阴影），不依赖任何外部字体、图片或框架。
 -->
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>黑白棋对弈（6×6）</title>
+  <title>黑白棋 · 6×6 人机对弈</title>
   <style>
-    /* 全局变量与页面居中背景 */
-    :root { --cell: 68px; }
+    /* ========== 1. 全局变量：颜色、圆角、格子尺寸 ========== */
+    :root {
+      --bg: #f5f5f7; --card: #fff; --text: #1d1d1f; --sub: #86868b; --line: #e5e5ea;
+      --blue: #0071e3; --green: #34c759; --orange: #ff9f0a;
+      --cell: clamp(42px, calc((100vw - 120px) / 6.5), 66px); /* 随屏幕宽度自适应的格子边长 */
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 12px 40px rgba(0, 0, 0, 0.08);
+    }
     * { box-sizing: border-box; margin: 0; padding: 0; }
+    [hidden] { display: none !important; }
     body {
-      min-height: 100vh; display: flex; align-items: center; justify-content: center;
-      padding: 20px; color: #1f2421;
-      font-family: "Microsoft YaHei", system-ui, sans-serif;
-      background: radial-gradient(circle at top, #f4f1ea, #e4ded2);
+      min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 32px 20px;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+      color: var(--text); -webkit-font-smoothing: antialiased;
+      background:
+        radial-gradient(900px 500px at 10% -10%, rgba(0, 113, 227, 0.07), transparent 60%),
+        radial-gradient(800px 500px at 110% 110%, rgba(52, 199, 89, 0.08), transparent 60%),
+        var(--bg);
     }
-    .app { width: 100%; max-width: 560px; display: flex; flex-direction: column; gap: 16px; }
+    button { font: inherit; border: none; cursor: pointer; }
 
-    /* 顶部标题与双方实时比分牌 */
-    .bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-    h1 { font-size: 24px; font-weight: 800; }
-    .scores { display: flex; gap: 10px; }
-    .score {
-      display: flex; align-items: center; gap: 8px; padding: 8px 12px;
-      border-radius: 12px; background: #fff; border: 2px solid transparent;
-      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.07); font-size: 13px;
-    }
-    /* 当前行动方用绿框高亮 */
-    .score.active { border-color: #1e7a4c; }
-    .score strong { font-size: 20px; }
-    .dot { width: 18px; height: 18px; border-radius: 50%; display: inline-block; }
-    .dot.black { background: radial-gradient(circle at 32% 28%, #5b6268, #111); }
-    .dot.white { background: radial-gradient(circle at 32% 28%, #fff, #cbd1c9); border: 1px solid #ccc; }
+    /* 整体布局：左边棋盘，右边信息面板；窄屏时上下堆叠 */
+    .app { display: flex; gap: 28px; align-items: stretch; }
+    .card { background: var(--card); border-radius: 28px; box-shadow: var(--shadow); }
+    @media (max-width: 860px) { .app { flex-direction: column; align-items: center; } }
 
-    /* 胡桃木外框 + 行首字母(A~F) + 列首数字(1~6) + 6×6 绿色棋盘 */
-    .frame {
-      align-self: center; padding: 14px 20px 20px 12px; border-radius: 20px;
-      background: linear-gradient(145deg, #6d472c, #4a2e1b);
-      box-shadow: 0 20px 42px rgba(0, 0, 0, 0.22);
-    }
-    .cols { display: grid; grid-template-columns: repeat(6, var(--cell)); margin: 0 0 6px 28px; }
-    .cols div, .rows div {
-      display: flex; align-items: center; justify-content: center;
-      color: #f5dfb4; font-weight: 800; font-size: 15px;
-    }
-    .board-wrap { display: flex; }
-    .rows { width: 28px; display: grid; grid-template-rows: repeat(6, var(--cell)); }
+    /* ========== 2. 棋盘区：列首数字 1~6、行首字母 A~F、6×6 方格 ========== */
+    .board-card { padding: 22px 28px 28px 18px; }
+    .cols, .rows { display: grid; color: var(--sub); font-size: 13px; font-weight: 600; }
+    .cols { grid-template-columns: repeat(6, var(--cell)); gap: 5px; margin: 0 0 8px 46px; } /* 46 = 行号宽30 + 间距8 + 棋盘内边距8 */
+    .rows { grid-template-rows: repeat(6, var(--cell)); gap: 5px; width: 30px; padding-top: 8px; }
+    .cols span, .rows span { display: flex; align-items: center; justify-content: center; }
+    .board { display: flex; gap: 8px; }
     .grid {
       display: grid; grid-template-columns: repeat(6, var(--cell)); grid-template-rows: repeat(6, var(--cell));
-      background: linear-gradient(135deg, #1e7a4c, #155f39);
-      border: 3px solid #0d4026; border-radius: 6px; overflow: hidden;
+      gap: 5px; padding: 8px; border-radius: 20px;
+      background: linear-gradient(160deg, #2f8a5c, #246b48);
+      box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.25);
     }
     .cell {
       position: relative; display: flex; align-items: center; justify-content: center;
-      border-right: 1px solid rgba(10, 48, 28, 0.75); border-bottom: 1px solid rgba(10, 48, 28, 0.75);
-      cursor: pointer;
+      border-radius: 11px; perspective: 400px;
+      background: linear-gradient(160deg, #43aa76, #3a9a69);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
     }
-    .cell:nth-child(6n) { border-right: none; }
-    .cell:nth-last-child(-n+6) { border-bottom: none; }
-    .cell:hover { background: rgba(255, 255, 255, 0.08); }
+    .cell.can { cursor: pointer; }
 
-    /* 立体黑棋(X) / 白棋(O) + 最新落子金点 + 3D 翻转动画 */
-    .disc { width: 78%; height: 78%; border-radius: 50%; position: relative; }
-    .disc.X { background: radial-gradient(circle at 32% 28%, #5b6268, #191d20 50%, #070809); box-shadow: 0 5px 10px rgba(0, 0, 0, 0.45); }
-    .disc.O { background: radial-gradient(circle at 32% 28%, #fff, #eff1ed 58%, #c9cfc7); box-shadow: 0 5px 10px rgba(0, 0, 0, 0.28); }
-    .disc.last::after {
-      content: ""; position: absolute; inset: 0; margin: auto; width: 9px; height: 9px;
-      border-radius: 50%; background: #ffd86b;
+    /* ========== 3. 棋子：正反两面 + 落子弹入 + 3D 翻转涟漪 ========== */
+    .disc { position: relative; width: 80%; height: 80%; transform-style: preserve-3d; }
+    .face { position: absolute; inset: 0; border-radius: 50%; backface-visibility: hidden; }
+    .face.X { background: radial-gradient(circle at 35% 30%, #55555a, #1d1d1f 55%, #000); box-shadow: 0 3px 6px rgba(0, 0, 0, 0.35); }
+    .face.O { background: radial-gradient(circle at 35% 30%, #fff, #f4f4f6 55%, #d4d4d9); box-shadow: 0 3px 6px rgba(0, 0, 0, 0.22); }
+    .face.back { transform: rotateY(180deg); } /* 背面显示“翻转前”的颜色 */
+    .disc.new { animation: drop 0.38s cubic-bezier(0.2, 0.9, 0.3, 1.25) both; }
+    .disc.flip { animation: flip 0.5s ease-in-out var(--d) both; } /* --d：按离落子点的距离错开，形成涟漪 */
+    @keyframes drop { from { transform: scale(1.4); opacity: 0; } }
+    @keyframes flip {
+      from { transform: rotateY(180deg); }
+      50%  { transform: rotateY(90deg) scale(1.12); }
+      to   { transform: rotateY(0); }
     }
-    .disc.flip { animation: flip 0.42s ease; }
-    @keyframes flip { 50% { transform: rotateY(90deg) scale(1.1); } }
+    /* 最新落子位置：橙色小圆点 */
+    .mark { position: absolute; z-index: 2; width: 9px; height: 9px; border-radius: 50%; background: var(--orange); animation: fade 0.3s 0.3s both; }
+    @keyframes fade { from { opacity: 0; transform: scale(0); } }
 
-    /* 玩家合法落子提示圆圈 & AI 评分透视气泡 */
+    /* 玩家合法落子提示：金色光圈，鼠标悬停时变成半透明黑子预览 */
     .hint {
-      width: 22px; height: 22px; border-radius: 50%;
-      background: rgba(255, 216, 107, 0.35); border: 2px solid #ffd86b;
+      width: 26%; height: 26%; border-radius: 50%; transition: all 0.18s ease;
+      background: rgba(255, 214, 10, 0.3); box-shadow: 0 0 0 2px rgba(255, 214, 10, 0.95);
     }
-    .score-tag {
-      font-size: 12px; font-weight: 800; padding: 3px 7px; border-radius: 999px;
-      background: #dff3ff; color: #124b6b; border: 2px solid #79ccfa;
-    }
-    .score-tag.best { background: #ffd86b; color: #472a00; border-color: #fff3c4; }
+    .cell.can:hover .hint { width: 80%; height: 80%; background: rgba(29, 29, 31, 0.45); box-shadow: 0 0 0 2px rgba(255, 214, 10, 0.95); }
 
-    /* 底部控制栏与状态提示栏 */
-    .controls {
-      display: flex; align-items: center; justify-content: space-between; gap: 10px;
-      flex-wrap: wrap; background: #fff; padding: 12px 14px; border-radius: 14px;
-      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.06); font-size: 13px;
+    /* AI 评分透视：候选格上的得分胶囊，最高分为蓝色 */
+    .tag {
+      padding: 4px 9px; border-radius: 999px; font-size: 12px; font-weight: 700;
+      background: rgba(255, 255, 255, 0.92); color: var(--text); animation: fade 0.25s both;
+      font-variant-numeric: tabular-nums;
     }
-    .controls label { display: flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 600; }
-    .btns { display: flex; gap: 8px; }
-    button {
-      padding: 7px 14px; border-radius: 9px; border: none; font-size: 13px; font-weight: 700; cursor: pointer;
-    }
-    .btn-ai { background: #1968a0; color: #fff; }
-    .btn-ai.hidden { display: none; }
-    .btn-ai:disabled { opacity: 0.45; cursor: not-allowed; }
-    .btn-reset { background: #eef1ee; color: #1f2421; }
+    .tag.best { background: var(--blue); color: #fff; box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.7), 0 4px 14px rgba(0, 113, 227, 0.5); }
 
-    .status {
-      padding: 11px 14px; border-radius: 12px; background: #fff; font-size: 14px;
-      color: #414944; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.06);
+    /* ========== 4. 右侧信息面板 ========== */
+    .panel { width: 340px; padding: 28px; display: flex; flex-direction: column; gap: 18px; }
+    @media (max-width: 860px) { .panel { width: min(100%, 460px); } }
+
+    .brand { display: flex; align-items: center; gap: 14px; }
+    .logo { position: relative; width: 44px; height: 44px; border-radius: 12px; background: linear-gradient(160deg, #43aa76, #246b48); }
+    .logo::before, .logo::after { content: ""; position: absolute; width: 18px; height: 18px; border-radius: 50%; top: 13px; }
+    .logo::before { left: 6px; background: #1d1d1f; }
+    .logo::after { right: 6px; background: #fff; }
+    h1 { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; }
+    .brand p { font-size: 13px; color: var(--sub); margin-top: 2px; }
+
+    /* 双方比分卡：当前行动方高亮蓝框，电脑思考时显示跳动小圆点 */
+    .players { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .player { padding: 14px 16px; border-radius: 18px; background: var(--bg); border: 2px solid transparent; transition: all 0.25s ease; }
+    .player.active { background: #fff; border-color: var(--blue); box-shadow: 0 6px 20px rgba(0, 113, 227, 0.15); }
+    .who { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
+    .chip { width: 16px; height: 16px; border-radius: 50%; }
+    .chip.X { background: #1d1d1f; }
+    .chip.O { background: #fff; box-shadow: inset 0 0 0 1.5px #c7c7cc; }
+    .count { font-size: 38px; font-weight: 700; letter-spacing: -0.03em; margin-top: 6px; font-variant-numeric: tabular-nums; }
+    .role { font-size: 12px; color: var(--sub); display: flex; align-items: center; gap: 6px; height: 16px; }
+    .dots { display: none; gap: 3px; }
+    .player.thinking .dots { display: inline-flex; }
+    .dots i { width: 4px; height: 4px; border-radius: 50%; background: var(--blue); animation: bounce 1s infinite; }
+    .dots i:nth-child(2) { animation-delay: 0.15s; }
+    .dots i:nth-child(3) { animation-delay: 0.3s; }
+    @keyframes bounce { 0%, 60%, 100% { opacity: 0.3; transform: none; } 30% { opacity: 1; transform: translateY(-3px); } }
+
+    /* 黑白棋子占比条 */
+    .ratio { height: 8px; border-radius: 99px; background: #d2d2d7; overflow: hidden; }
+    .ratio span { display: block; height: 100%; width: 50%; background: var(--text); border-radius: 99px; transition: width 0.5s ease; }
+
+    /* 状态提示条：普通 / 警告（无效走法、跳过回合）/ 终局 */
+    .status { padding: 12px 14px; border-radius: 14px; background: var(--bg); font-size: 14px; line-height: 1.5; color: #424245; min-height: 48px; }
+    .status.warn { background: #fff4e5; color: #9a5b00; }
+    .status.over { background: #e9f8ee; color: #1a7f37; font-weight: 600; }
+
+    /* AI 评分透视开关（iOS 风格拨动开关） */
+    .setting { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+    .setting b { display: block; font-size: 15px; font-weight: 600; }
+    .setting small { font-size: 12px; color: var(--sub); }
+    .switch { position: relative; flex: none; width: 51px; height: 31px; }
+    .switch input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; z-index: 1; }
+    .switch span { position: absolute; inset: 0; border-radius: 99px; background: #e5e5ea; transition: background 0.25s; }
+    .switch span::after {
+      content: ""; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%;
+      background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2); transition: transform 0.25s ease;
     }
-    .status.over { background: #e8f7ee; color: #125634; font-weight: 700; }
-    @media (max-width: 520px) { :root { --cell: 48px; } }
+    .switch input:checked + span { background: var(--green); }
+    .switch input:checked + span::after { transform: translateX(20px); }
+
+    /* 按钮：主按钮蓝色胶囊，次按钮浅灰 */
+    .actions { display: flex; flex-direction: column; gap: 10px; margin-top: auto; }
+    .btn { padding: 12px 18px; border-radius: 999px; font-size: 15px; font-weight: 600; transition: all 0.18s ease; }
+    .btn:active { transform: scale(0.97); }
+    .btn.primary { background: var(--blue); color: #fff; }
+    .btn.primary:hover { background: #0077ed; }
+    .btn.primary:disabled { opacity: 0.35; cursor: not-allowed; transform: none; }
+    .btn.ghost { background: var(--bg); color: var(--text); }
+    .btn.ghost:hover { background: #e8e8ed; }
+
+    /* ========== 5. 终局弹窗：毛玻璃遮罩 + 结果卡片 ========== */
+    .modal {
+      position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 20px;
+      background: rgba(245, 245, 247, 0.8); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      animation: dim 0.3s both;
+    }
+    @keyframes dim { from { opacity: 0; } }
+    .modal .card { width: min(100%, 360px); padding: 34px 28px 24px; text-align: center; animation: pop 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+    @keyframes pop { from { opacity: 0; transform: scale(0.9) translateY(10px); } }
+    .modal .chip { width: 56px; height: 56px; margin: 0 auto 16px; box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18); }
+    .modal .chip.O, .modal .chip.draw { box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18), inset 0 0 0 1.5px #c7c7cc; }
+    .modal .chip.draw { background: linear-gradient(90deg, #1d1d1f 50%, #fff 50%); }
+    .modal h2 { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; }
+    .modal p { color: var(--sub); margin: 6px 0 22px; font-size: 15px; font-variant-numeric: tabular-nums; }
+    .modal .actions { gap: 8px; }
   </style>
 </head>
 <body>
   <main class="app">
-    <!-- 顶部标题与比分卡片 -->
-    <header class="bar">
-      <h1>黑白棋对弈</h1>
-      <div class="scores">
-        <div class="score active" id="cardX"><span class="dot black"></span>玩家 <strong id="cntX">2</strong></div>
-        <div class="score" id="cardO"><span class="dot white"></span>电脑 <strong id="cntO">2</strong></div>
-      </div>
-    </header>
-
-    <!-- 6×6 图形棋盘：列首用数字 1~6，行首用字母 A~F -->
-    <section class="frame">
-      <div class="cols"><div>1</div><div>2</div><div>3</div><div>4</div><div>5</div><div>6</div></div>
-      <div class="board-wrap">
-        <div class="rows"><div>A</div><div>B</div><div>C</div><div>D</div><div>E</div><div>F</div></div>
+    <!-- 6×6 图形棋盘：列首用数字 1~6，行首用字母 A~F（格子由脚本生成） -->
+    <section class="card board-card">
+      <div class="cols"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span></div>
+      <div class="board">
+        <div class="rows"><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span><span>F</span></div>
         <div class="grid" id="grid"></div>
       </div>
     </section>
 
-    <!-- 控制栏：默认关闭评分透视（电脑自动下），勾选后可查看各候选分并单步执行 -->
-    <section class="controls">
-      <label><input type="checkbox" id="insightToggle" /> 开启 AI 评分透视</label>
-      <div class="btns">
-        <button class="btn-ai hidden" id="btnAi" disabled>执行最佳走法</button>
-        <button class="btn-reset" id="btnReset">重新开始</button>
-      </div>
-    </section>
+    <!-- 右侧信息面板：标题、比分、占比条、状态、评分透视开关、操作按钮 -->
+    <aside class="card panel">
+      <header class="brand">
+        <div class="logo"></div>
+        <div><h1>黑白棋</h1><p>Othello · 6×6 人机对弈</p></div>
+      </header>
 
-    <!-- 实时对局消息与终局胜负播报 -->
-    <div class="status" id="status">正在连接 C++ 后端...</div>
+      <div class="players">
+        <div class="player" id="cardX">
+          <div class="who"><span class="chip X"></span>你</div>
+          <div class="count" id="cntX">2</div>
+          <div class="role">黑棋 · 先手</div>
+        </div>
+        <div class="player" id="cardO">
+          <div class="who"><span class="chip O"></span>电脑</div>
+          <div class="count" id="cntO">2</div>
+          <div class="role">白棋 · AI <span class="dots"><i></i><i></i><i></i></span></div>
+        </div>
+      </div>
+      <div class="ratio"><span id="barX"></span></div>
+
+      <div class="status" id="status">正在连接 C++ 后端…</div>
+
+      <!-- 默认关闭：电脑自动落子；打开后显示电脑每个候选位置的得分，并改为手动单步执行 -->
+      <label class="setting">
+        <div><b>AI 评分透视</b><small>查看电脑每个候选位置的得分</small></div>
+        <span class="switch"><input type="checkbox" id="insight" /><span></span></span>
+      </label>
+
+      <div class="actions">
+        <button class="btn primary" id="btnAi" hidden disabled>执行最佳走法</button>
+        <button class="btn ghost" id="btnReset">重新开始</button>
+      </div>
+    </aside>
   </main>
 
+  <!-- 终局结果弹窗 -->
+  <div class="modal" id="modal" hidden>
+    <div class="card">
+      <div class="chip" id="resultChip"></div>
+      <h2 id="resultTitle"></h2>
+      <p id="resultScore"></p>
+      <div class="actions">
+        <button class="btn primary" id="btnAgain">再来一局</button>
+        <button class="btn ghost" id="btnClose">查看棋盘</button>
+      </div>
+    </div>
+  </div>
+
   <script>
-    const grid = document.getElementById("grid");
-    const statusEl = document.getElementById("status");
-    const insightToggle = document.getElementById("insightToggle");
-    const btnAi = document.getElementById("btnAi");
+    const $ = (id) => document.getElementById(id);
+    const grid = $("grid"), statusEl = $("status"), insight = $("insight"), btnAi = $("btnAi"), modal = $("modal");
 
-    let state = null; // 缓存最近一次从 C++ 后端拿到的棋局 JSON
-    let timer = null; // 自动落子定时器句柄，用于重置或切换开关时取消延时
-    let busy = false; // 请求防重入锁，避免连点造成并发请求
+    let state = null;      // 最近一次从 C++ 后端拿到的棋局 JSON
+    let lastBoard = "";    // 上一次的棋盘快照：只有棋盘真的变化时才播放落子/翻转动画
+    let overShown = false; // 本局终局弹窗是否已弹出过
+    let timer = null;      // 电脑自动落子的延时器
+    let busy = false;      // 请求防重入锁，避免连点造成并发请求
 
-    // 统一请求 C++ 后端接口并解析 JSON
-    const api = (url) => fetch(url).then((r) => r.json());
+    // 一次性创建 36 个格子；点击时把行列下标交给 C++ 后端校验（无效位置也发送，用来演示后端拦截）
+    const cells = [];
+    for (let i = 0; i < 36; i++) {
+      const cell = document.createElement("div");
+      cell.className = "cell";
+      cell.onclick = () => {
+        if (state && state.turn === "X" && !state.gameOver) call(`/api/move?r=${Math.floor(i / 6)}&c=${i % 6}`);
+      };
+      grid.appendChild(cell);
+      cells.push(cell);
+    }
 
     /**
-     * 核心渲染函数：根据 C++ 返回的棋局对象 s，刷新整个棋盘、比分与交互状态
+     * 统一请求 C++ 接口：成功则重绘界面，失败则提示先启动后端
+     */
+    async function call(url) {
+      if (busy) return;
+      busy = true;
+      let s = null;
+      try {
+        s = await fetch(url).then((r) => r.json());
+      } catch {
+        statusEl.textContent = "无法连接 C++ 后端，请先运行 othello.exe 再刷新页面。";
+        statusEl.className = "status warn";
+      }
+      busy = false;
+      if (s) render(s);
+    }
+
+    /**
+     * 核心渲染函数：根据 C++ 返回的棋局对象 s，刷新棋盘、比分、状态与按钮
      */
     function render(s) {
       state = s;
-      const showInsight = insightToggle.checked;
+      const changed = s.board.join("") !== lastBoard;
+      lastBoard = s.board.join("");
+      const show = insight.checked;
+      const myTurn = !s.gameOver && s.turn === "X";
+      const aiTurn = !s.gameOver && s.turn === "O";
 
-      // 把数组转成 Set / Map，方便在 6×6 循环中 O(1) 快速查询高亮状态
-      const pSet = new Set(s.playerMoves.map(([r, c]) => `${r},${c}`));
-      const flipSet = new Set(s.flipped.map(([r, c]) => `${r},${c}`));
-      const aiMap = new Map(s.aiMoves.map((m, i) => [`${m.r},${m.c}`, { ...m, best: i === 0 }]));
+      // 把坐标数组转成“格子序号 r*6+c”的集合，方便下面逐格快速查询
+      const hints = new Set(s.playerMoves.map(([r, c]) => r * 6 + c));
+      const flips = new Set(s.flipped.map(([r, c]) => r * 6 + c));
+      const aiMap = new Map(s.aiMoves.map((m, i) => [m.r * 6 + m.c, { score: m.score, best: i === 0 }]));
 
-      // 逐格重建 6×6 棋盘画面
-      grid.innerHTML = "";
-      for (let r = 0; r < 6; r++) {
-        for (let c = 0; c < 6; c++) {
-          const cell = document.createElement("div");
-          cell.className = "cell";
-          const ch = s.board[r][c], key = `${r},${c}`;
+      cells.forEach((cell, i) => {
+        const r = Math.floor(i / 6), c = i % 6, ch = s.board[r][c];
+        const isLast = r === s.lastRow && c === s.lastCol;
+        let html = "";
 
-          if (ch === "X" || ch === "O") {
-            // 有棋子：渲染黑棋或白棋，并给新落子加金点、给刚翻色的棋子播 3D 翻转动画
-            const d = document.createElement("div");
-            d.className = `disc ${ch}`;
-            if (s.lastRow === r && s.lastCol === c) d.classList.add("last");
-            else if (flipSet.has(key)) d.classList.add("flip");
-            cell.appendChild(d);
-          } else if (!s.gameOver && s.turn === "X" && pSet.has(key)) {
-            // 玩家回合的合法空位：显示金色提示圆圈
-            cell.innerHTML = `<div class="hint"></div>`;
-          } else if (showInsight && !s.gameOver && s.turn === "O" && aiMap.has(key)) {
-            // 仅在勾选“AI 评分透视”时，才在电脑候选格上显示分数标签（最高分为金色）
-            const m = aiMap.get(key);
-            cell.innerHTML = `<div class="score-tag ${m.best ? "best" : ""}">${m.score > 0 ? "+" + m.score : m.score}</div>`;
-          }
-
-          // 绑定点击事件：轮到玩家时把行列下标发给 C++ 后端校验并落子
-          cell.onclick = () => { if (!busy && state.turn === "X" && !state.gameOver) play(r, c); };
-          grid.appendChild(cell);
+        if (ch !== ".") {
+          // 有棋子：正面是当前颜色，背面是相反颜色；新落子弹入，被夹住的棋子按距离依次翻面
+          const anim = !changed ? "" : isLast ? "new" : flips.has(i) ? "flip" : "";
+          const delay = Math.max(Math.abs(r - s.lastRow), Math.abs(c - s.lastCol)) * 70 + 120;
+          html = `<div class="disc ${anim}" style="--d:${delay}ms"><i class="face ${ch}"></i><i class="face back ${ch === "X" ? "O" : "X"}"></i></div>`;
+          if (isLast) html += `<span class="mark"></span>`;
+        } else if (myTurn && hints.has(i)) {
+          html = `<span class="hint"></span>`; // 玩家回合的合法空位
+        } else if (show && aiTurn && aiMap.has(i)) {
+          const m = aiMap.get(i);            // 评分透视：电脑候选格显示得分
+          html = `<span class="tag${m.best ? " best" : ""}">${m.score > 0 ? "+" : ""}${m.score}</span>`;
         }
-      }
+        cell.className = "cell" + (myTurn && hints.has(i) ? " can" : "");
+        cell.innerHTML = html;
+      });
 
-      // 更新双方比分、当前行动方绿框与底部提示文字
-      document.getElementById("cntX").textContent = s.playerCount;
-      document.getElementById("cntO").textContent = s.computerCount;
-      document.getElementById("cardX").classList.toggle("active", !s.gameOver && s.turn === "X");
-      document.getElementById("cardO").classList.toggle("active", !s.gameOver && s.turn === "O");
+      // 比分、当前行动方高亮、电脑思考动画、黑子占比
+      $("cntX").textContent = s.playerCount;
+      $("cntO").textContent = s.computerCount;
+      $("cardX").classList.toggle("active", myTurn);
+      $("cardO").classList.toggle("active", aiTurn);
+      $("cardO").classList.toggle("thinking", aiTurn && !show);
+      $("barX").style.width = (s.playerCount / (s.playerCount + s.computerCount)) * 100 + "%";
+
+      // 状态提示：无效走法 / 跳过回合用橙色警告，终局用绿色
       statusEl.textContent = s.msg;
-      statusEl.className = s.gameOver ? "status over" : "status";
+      statusEl.className = "status" + (s.gameOver ? " over" : /无效|跳过/.test(s.msg) ? " warn" : "");
 
-      // 透视模式下显示“执行最佳走法”按钮；默认模式隐藏
-      btnAi.classList.toggle("hidden", !showInsight);
-      btnAi.disabled = s.gameOver || s.turn !== "O" || !s.aiMoves.length;
-      if (showInsight && s.aiMoves.length) {
-        btnAi.textContent = `执行最佳走法 ${s.aiMoves[0].coord} (${s.aiMoves[0].score})`;
-      }
+      // 透视模式下显示“执行最佳走法”按钮
+      btnAi.hidden = !show;
+      btnAi.disabled = !aiTurn || !s.aiMoves.length;
+      btnAi.textContent = aiTurn && s.aiMoves.length ? `执行最佳走法 ${s.aiMoves[0].coord}（${s.aiMoves[0].score}）` : "执行最佳走法";
 
-      // 默认模式（未开评分透视）且轮到电脑时：延时 450ms 后自动请求电脑落子
+      // 默认模式轮到电脑：稍等翻转动画播完再自动落子（出现“跳过回合”时多停一会儿让玩家看清）
       clearTimeout(timer);
-      if (!showInsight && !s.gameOver && s.turn === "O" && !busy) {
-        statusEl.textContent = "计算机思考中...";
-        timer = setTimeout(runAi, 450);
+      if (aiTurn && !show) timer = setTimeout(() => call("/api/ai"), /跳过/.test(s.msg) ? 1400 : 750);
+
+      // 终局：等最后一步动画播完后弹出结果卡片
+      if (s.gameOver && !overShown) {
+        overShown = true;
+        setTimeout(() => showResult(s.playerCount, s.computerCount), 1300);
       }
+      if (!s.gameOver) overShown = false;
     }
 
-    // 玩家点击某格后调用 C++ /api/move 接口
-    async function play(r, c) {
-      busy = true;
-      const s = await api(`/api/move?r=${r}&c=${c}`);
-      busy = false;
-      render(s);
+    // 终局弹窗：根据双方棋子数显示胜负
+    function showResult(p, c) {
+      $("resultTitle").textContent = p > c ? "你赢了！" : c > p ? "电脑获胜" : "平局";
+      $("resultChip").className = "chip " + (p > c ? "X" : c > p ? "O" : "draw");
+      $("resultScore").textContent = `黑 ${p} : ${c} 白`;
+      modal.hidden = false;
     }
 
-    // 请求 C++ /api/ai 接口让电脑自动选出并执行最佳走法
-    async function runAi() {
-      if (busy) return;
-      busy = true;
-      const s = await api("/api/ai");
-      busy = false;
-      render(s);
-    }
-
-    // 切换“AI 评分透视”开关时立即重绘当前局面
-    insightToggle.onchange = () => { if (state) render(state); };
-    btnAi.onclick = runAi;
-
-    // 重新开始按钮：取消任何待执行的电脑延时，调用 C++ /api/reset 重置棋盘
-    document.getElementById("btnReset").onclick = async () => {
+    // 重新开始：取消待执行的电脑落子，关闭弹窗，调用 C++ /api/reset
+    function restart() {
       clearTimeout(timer);
       busy = false;
-      render(await api("/api/reset"));
-    };
+      modal.hidden = true;
+      call("/api/reset");
+    }
 
-    // 页面首次打开时向 C++ 后端拉取初始棋盘状态
-    api("/api/state").then(render).catch(() => {
-      statusEl.textContent = "请先运行 othello.exe 再打开页面。";
-    });
+    insight.onchange = () => { if (state) render(state); }; // 切换透视开关时立即重绘
+    btnAi.onclick = () => call("/api/ai");
+    $("btnReset").onclick = restart;
+    $("btnAgain").onclick = restart;
+    $("btnClose").onclick = () => { modal.hidden = true; };
+
+    // 页面打开时向 C++ 后端拉取当前棋盘
+    call("/api/state");
   </script>
 </body>
 </html>
